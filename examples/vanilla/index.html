@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Widget Map Demo</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: system-ui, sans-serif; }
+        #map { width: 100vw; height: 100vh; background: #e0e0e0; position: relative; overflow: hidden; }
+        #canvas { position: absolute; top: 0; left: 0; }
+        #info { position: absolute; top: 10px; left: 10px; background: rgba(255,255,255,0.9); padding: 10px; border-radius: 4px; font-size: 12px; z-index: 100; }
+        #controls { position: absolute; bottom: 20px; right: 20px; z-index: 100; }
+        #controls button { padding: 10px 15px; margin: 2px; cursor: pointer; font-size: 16px; border: none; background: white; border-radius: 4px; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        #controls button:hover { background: #f0f0f0; }
+    </style>
+</head>
+<body>
+    <div id="map">
+        <canvas id="canvas"></canvas>
+    </div>
+    <div id="info">
+        <div>Center: <span id="center">-</span></div>
+        <div>Zoom: <span id="zoom">-</span></div>
+        <div>Tiles: <span id="tiles">-</span></div>
+    </div>
+    <div id="controls">
+        <button id="zoomIn">+</button>
+        <button id="zoomOut">−</button>
+    </div>
+
+    <script type="module">
+        import init, {
+            initWidgetMap,
+            MapController,
+            MapConfig,
+            LatLng,
+            version
+        } from './pkg/widget_map_core.js';
+
+        const TILE_SIZE = 256;
+        const TILE_SERVER = 'https://tile.openstreetmap.org';
+
+        let map;
+        let canvas;
+        let ctx;
+        let tileCache = new Map();
+        let isDragging = false;
+        let lastX, lastY;
+
+        async function main() {
+            await init();
+            initWidgetMap();
+            console.log('Widget Map version:', version());
+
+            canvas = document.getElementById('canvas');
+            ctx = canvas.getContext('2d');
+
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+
+            const config = new MapConfig();
+            config.center = new LatLng(55.7558, 37.6173);
+            config.zoom = 10;
+            config.minZoom = 0;
+            config.maxZoom = 18;
+
+            map = new MapController(config, canvas.width, canvas.height);
+
+            setupEventListeners();
+            render();
+            updateInfo();
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if (map) {
+                map.resize(canvas.width, canvas.height);
+                render();
+            }
+        }
+
+        function setupEventListeners() {
+            canvas.addEventListener('mousedown', onMouseDown);
+            canvas.addEventListener('mousemove', onMouseMove);
+            canvas.addEventListener('mouseup', onMouseUp);
+            canvas.addEventListener('mouseleave', onMouseUp);
+            canvas.addEventListener('wheel', onWheel, { passive: false });
+            canvas.addEventListener('dblclick', onDblClick);
+
+            document.getElementById('zoomIn').addEventListener('click', () => {
+                map.zoomIn();
+                render();
+                updateInfo();
+            });
+
+            document.getElementById('zoomOut').addEventListener('click', () => {
+                map.zoomOut();
+                render();
+                updateInfo();
+            });
+        }
+
+        function onMouseDown(e) {
+            isDragging = true;
+            lastX = e.clientX;
+            lastY = e.clientY;
+            map.onPointerDown(e.clientX, e.clientY, performance.now());
+        }
+
+        function onMouseMove(e) {
+            if (isDragging) {
+                map.onPointerMove(e.clientX, e.clientY, performance.now());
+                render();
+                updateInfo();
+            }
+        }
+
+        function onMouseUp(e) {
+            if (isDragging) {
+                isDragging = false;
+                map.onPointerUp(performance.now());
+                render();
+            }
+        }
+
+        function onWheel(e) {
+            e.preventDefault();
+            map.onWheel(e.deltaY, e.clientX, e.clientY, performance.now());
+            render();
+            updateInfo();
+        }
+
+        function onDblClick(e) {
+            map.onDblClick(e.clientX, e.clientY, performance.now());
+            animate();
+        }
+
+        function animate() {
+            const needsUpdate = map.update(performance.now());
+            render();
+            updateInfo();
+            if (needsUpdate || map.needsRender()) {
+                requestAnimationFrame(animate);
+            }
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = '#b5d0d0';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const tiles = map.getVisibleTiles();
+            const zoom = Math.floor(map.getZoom());
+
+            tiles.forEach(tile => {
+                renderTile(tile.x, tile.y, tile.z);
+            });
+
+            map.didRender(performance.now());
+        }
+
+        function renderTile(x, y, z) {
+            const key = `${z}/${x}/${y}`;
+
+            if (tileCache.has(key)) {
+                const img = tileCache.get(key);
+                if (img.complete) {
+                    drawTile(img, x, y, z);
+                }
+                return;
+            }
+
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                tileCache.set(key, img);
+                render();
+            };
+            img.onerror = () => {
+                console.warn('Failed to load tile:', key);
+            };
+            img.src = `${TILE_SERVER}/${z}/${x}/${y}.png`;
+            tileCache.set(key, img);
+        }
+
+        function drawTile(img, tileX, tileY, tileZ) {
+            const zoom = map.getZoom();
+            const scale = Math.pow(2, zoom - tileZ);
+            const size = TILE_SIZE * scale;
+
+            const center = map.getCenter();
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+
+            const worldSize = TILE_SIZE * Math.pow(2, zoom);
+
+            const centerPixelX = ((center.lng + 180) / 360) * worldSize;
+            const latRad = center.lat * Math.PI / 180;
+            const centerPixelY = (1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * worldSize;
+
+            const tilePixelX = tileX * TILE_SIZE * scale;
+            const tilePixelY = tileY * TILE_SIZE * scale;
+
+            const screenX = centerX + (tilePixelX - centerPixelX);
+            const screenY = centerY + (tilePixelY - centerPixelY);
+
+            ctx.drawImage(img, screenX, screenY, size, size);
+        }
+
+        function updateInfo() {
+            const center = map.getCenter();
+            const zoom = map.getZoom();
+            const tiles = map.getVisibleTiles();
+
+            document.getElementById('center').textContent =
+                `${center.lat.toFixed(4)}, ${center.lng.toFixed(4)}`;
+            document.getElementById('zoom').textContent = zoom.toFixed(2);
+            document.getElementById('tiles').textContent = tiles.length;
+        }
+
+        main().catch(console.error);
+    </script>
+</body>
+</html>

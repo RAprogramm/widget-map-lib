@@ -1,0 +1,102 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: system-ui, -apple-system, sans-serif;
+}
+
+.map-container {
+  width: 100vw;
+  height: 100vh;
+  position: relative;
+  overflow: hidden;
+  background: #e0e0e0;
+}
+
+.map-canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.map-info {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  background: rgba(255, 255, 255, 0.95);
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  z-index: 100;
+}
+
+.map-info div {
+  margin: 4px 0;
+}
+
+.map-info span {
+  font-weight: 600;
+  color: #333;
+}
+
+.map-controls {
+  position: absolute;
+  bottom: 30px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 100;
+}
+
+.map-controls button {
+  width: 40px;
+  height: 40px;
+  font-size: 20px;
+  border: none;
+  background: white;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  transition: background 0.2s;
+}
+
+.map-controls button:hover {
+  background: #f5f5f5;
+}
+
+.map-controls button:active {
+  background: #eee;
+}
+
+.loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  font-size: 18px;
+  color: #666;
+}
+
+.marker-button {
+  position: absolute;
+  bottom: 30px;
+  left: 20px;
+  padding: 10px 20px;
+  font-size: 14px;
+  border: none;
+  background: #4a90d9;
+  color: white;
+  border-radius: 8px;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  z-index: 100;
+}
+
+.marker-button:hover {
+  background: #3a7fc8;
+}
